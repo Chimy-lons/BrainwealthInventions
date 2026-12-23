@@ -46,9 +46,27 @@ export async function listStaff(): Promise<StaffMember[]> {
     throw new Error(`KV read failed with status ${res.status}`);
   }
 
-  const data = (await res.json()) as { result: string | null };
+  const data = (await res.json()) as { result: unknown };
   if (!data.result) return [];
-  return JSON.parse(data.result) as StaffMember[];
+
+  let parsed: unknown = data.result;
+  if (typeof parsed === "string") {
+    parsed = JSON.parse(parsed);
+  }
+  if (typeof parsed === "string") {
+    parsed = JSON.parse(parsed);
+  }
+  if (!Array.isArray(parsed)) {
+    return [];
+  }
+
+  return parsed.filter(
+    (item): item is StaffMember =>
+      Boolean(item) &&
+      typeof item === "object" &&
+      typeof (item as StaffMember).id === "string" &&
+      typeof (item as StaffMember).name === "string"
+  );
 }
 
 async function saveStaffList(staff: StaffMember[]): Promise<void> {
@@ -58,13 +76,13 @@ async function saveStaffList(staff: StaffMember[]): Promise<void> {
     return;
   }
 
-  const res = await fetch(`${kv.url}/set/${encodeURIComponent(KV_KEY)}`, {
+  const res = await fetch(kv.url, {
     method: "POST",
     headers: {
       Authorization: `Bearer ${kv.token}`,
       "Content-Type": "application/json",
     },
-    body: JSON.stringify(JSON.stringify(staff)),
+    body: JSON.stringify(["SET", KV_KEY, JSON.stringify(staff)]),
     cache: "no-store",
   });
 
