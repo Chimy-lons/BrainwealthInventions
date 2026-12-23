@@ -73,37 +73,66 @@ export default function StaffDirectory() {
 
   return (
     <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3">
-      {staff.map((member) => (
-        <article
-          key={member.id}
-          className="flex flex-col justify-between border border-black bg-white p-6 transition-colors hover:bg-neutral-50"
-        >
-          <div>
-            <div className="flex flex-wrap items-start justify-between gap-2">
-              <h3 className="text-xl font-semibold tracking-tight text-black">
-                {member.name}
-              </h3>
-              <span className="border border-black bg-black px-2.5 py-0.5 font-mono text-xs uppercase tracking-wider text-white">
-                {member.role}
-              </span>
+      {staff.map((member) => {
+        const initials = member.name
+          .split(/\s+/)
+          .filter(Boolean)
+          .slice(0, 2)
+          .map((part) => part[0]?.toUpperCase() ?? "")
+          .join("");
+
+        return (
+          <article
+            key={member.id}
+            className="flex flex-col justify-between border border-black bg-white transition-colors hover:bg-neutral-50"
+          >
+            <div>
+              {member.photo ? (
+                <div className="aspect-[4/3] w-full overflow-hidden border-b border-black bg-neutral-100">
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img
+                    src={member.photo}
+                    alt={member.name}
+                    className="h-full w-full object-cover object-center"
+                  />
+                </div>
+              ) : (
+                <div className="flex aspect-[4/3] w-full items-center justify-center border-b border-black bg-black text-white">
+                  <span className="font-mono text-2xl font-bold tracking-widest">
+                    {initials || "BW"}
+                  </span>
+                </div>
+              )}
+
+              <div className="p-6 pb-0">
+                <div className="flex flex-wrap items-start justify-between gap-2">
+                  <h3 className="text-xl font-semibold tracking-tight text-black">
+                    {member.name}
+                  </h3>
+                  <span className="border border-black bg-black px-2.5 py-0.5 font-mono text-xs uppercase tracking-wider text-white">
+                    {member.role}
+                  </span>
+                </div>
+                <p className="mt-4 text-sm leading-relaxed text-neutral-700">
+                  {member.bio}
+                </p>
+              </div>
             </div>
-            <p className="mt-4 text-sm leading-relaxed text-neutral-700">
-              {member.bio}
-            </p>
-          </div>
-          <div className="mt-6 border-t border-black/15 pt-4">
-            <span className="block font-mono text-[11px] uppercase tracking-wider text-neutral-500">
-              Phone
-            </span>
-            <a
-              href={`tel:${member.phone.replace(/\s+/g, "")}`}
-              className="mt-1 inline-block font-mono text-sm font-medium text-black underline-offset-4 hover:underline"
-            >
-              {member.phone}
-            </a>
-          </div>
-        </article>
-      ))}
+
+            <div className="m-6 mt-6 border-t border-black/15 pt-4">
+              <span className="block font-mono text-[11px] uppercase tracking-wider text-neutral-500">
+                Phone
+              </span>
+              <a
+                href={`tel:${member.phone.replace(/\s+/g, "")}`}
+                className="mt-1 inline-block font-mono text-sm font-medium text-black underline-offset-4 hover:underline"
+              >
+                {member.phone}
+              </a>
+            </div>
+          </article>
+        );
+      })}
     </div>
   );
 }

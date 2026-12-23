@@ -1,8 +1,38 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useState, type ChangeEvent, type FormEvent } from "react";
 import type { StaffMember } from "@/lib/staff-store";
+
+async function resizeImageToDataUrl(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onerror = () => reject(new Error("Failed to read file"));
+    reader.onload = () => {
+      const img = new Image();
+      img.onerror = () => reject(new Error("Invalid image file"));
+      img.onload = () => {
+        const maxSize = 480;
+        const scale = Math.min(1, maxSize / Math.max(img.width, img.height));
+        const width = Math.max(1, Math.round(img.width * scale));
+        const height = Math.max(1, Math.round(img.height * scale));
+
+        const canvas = document.createElement("canvas");
+        canvas.width = width;
+        canvas.height = height;
+        const ctx = canvas.getContext("2d");
+        if (!ctx) {
+          reject(new Error("Canvas not supported"));
+          return;
+        }
+        ctx.drawImage(img, 0, 0, width, height);
+        resolve(canvas.toDataURL("image/jpeg", 0.82));
+      };
+      img.src = String(reader.result);
+    };
+    reader.readAsDataURL(file);
+  });
+}
 
 export default function AdminPage() {
   const [checkingAuth, setCheckingAuth] = useState(true);
@@ -20,6 +50,7 @@ export default function AdminPage() {
   const [phone, setPhone] = useState("");
   const [role, setRole] = useState("");
   const [bio, setBio] = useState("");
+  const [photo, setPhoto] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [actionMessage, setActionMessage] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
@@ -87,6 +118,18 @@ export default function AdminPage() {
     setActionError(null);
   }
 
+  async function handlePhotoFileChange(e: ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setActionError(null);
+    try {
+      const dataUrl = await resizeImageToDataUrl(file);
+      setPhoto(dataUrl);
+    } catch {
+      setActionError("Could not process image. Please try another photo.");
+    }
+  }
+
   async function handleAddStaff(e: FormEvent) {
     e.preventDefault();
     setActionMessage(null);
@@ -97,7 +140,7 @@ export default function AdminPage() {
       const res = await fetch("/api/staff", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ name, phone, role, bio }),
+        body: JSON.stringify({ name, phone, role, bio, photo }),
       });
       const data = (await res.json()) as {
         member?: StaffMember;
@@ -114,6 +157,7 @@ export default function AdminPage() {
       setPhone("");
       setRole("");
       setBio("");
+      setPhoto("");
       setActionMessage(`${data.member.name} has been added.`);
     } catch {
       setActionError("Network error while adding staff member.");
@@ -309,6 +353,46 @@ export default function AdminPage() {
                     />
                   </div>
 
+                  <div>
+                    <label
+                      htmlFor="staff-photo-file"
+                      className="block font-mono text-xs uppercase tracking-wider text-neutral-300"
+                    >
+                      Staff Photo (Optional)
+                    </label>
+                    <input
+                      id="staff-photo-file"
+                      type="file"
+                      accept="image/*"
+                      onChange={handlePhotoFileChange}
+                      className="mt-1.5 block w-full border border-white/25 bg-black px-3 py-2 text-xs text-neutral-300 file:mr-3 file:border-0 file:bg-white file:px-3 file:py-1 file:font-mono file:text-xs file:font-semibold file:text-black hover:file:bg-neutral-200"
+                    />
+                    <input
+                      type="url"
+                      value={photo.startsWith("data:") ? "" : photo}
+                      onChange={(e) => setPhoto(e.target.value)}
+                      placeholder="Or paste image URL (https://...)"
+                      className="mt-2 w-full border border-white/25 bg-black px-3.5 py-2 text-xs text-white placeholder:text-neutral-600 focus:border-white focus:outline-none"
+                    />
+                    {photo && (
+                      <div className="mt-3 flex items-center gap-4 border border-white/20 bg-black p-2.5">
+                        {/* eslint-disable-next-line @next/next/no-img-element */}
+                        <img
+                          src={photo}
+                          alt="Preview"
+                          className="h-14 w-14 border border-white/20 object-cover"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => setPhoto("")}
+                          className="border border-white/30 px-3 py-1 font-mono text-xs text-white hover:border-white hover:bg-white hover:text-black"
+                        >
+                          Clear Photo
+                        </button>
+                      </div>
+                    )}
+                  </div>
+
                   {actionError && (
                     <p className="border border-white/30 bg-white/10 px-3 py-2 text-xs text-white">
                       {actionError}
@@ -358,21 +442,31 @@ export default function AdminPage() {
                       key={member.id}
                       className="flex flex-col justify-between gap-4 border border-white/20 bg-neutral-950 p-6 sm:flex-row sm:items-start"
                     >
-                      <div className="space-y-2">
-                        <div className="flex flex-wrap items-center gap-3">
-                          <h3 className="text-lg font-semibold text-white">
-                            {member.name}
-                          </h3>
-                          <span className="border border-white bg-white px-2 py-0.5 font-mono text-xs uppercase text-black">
-                            {member.role}
-                          </span>
+                      <div className="flex items-start gap-4">
+                        {member.photo && (
+                          /* eslint-disable-next-line @next/next/no-img-element */
+                          <img
+                            src={member.photo}
+                            alt={member.name}
+                            className="h-16 w-16 shrink-0 border border-white/25 object-cover"
+                          />
+                        )}
+                        <div className="space-y-2">
+                          <div className="flex flex-wrap items-center gap-3">
+                            <h3 className="text-lg font-semibold text-white">
+                              {member.name}
+                            </h3>
+                            <span className="border border-white bg-white px-2 py-0.5 font-mono text-xs uppercase text-black">
+                              {member.role}
+                            </span>
+                          </div>
+                          <p className="font-mono text-xs text-neutral-400">
+                            {member.phone}
+                          </p>
+                          <p className="text-sm leading-relaxed text-neutral-300">
+                            {member.bio}
+                          </p>
                         </div>
-                        <p className="font-mono text-xs text-neutral-400">
-                          {member.phone}
-                        </p>
-                        <p className="text-sm leading-relaxed text-neutral-300">
-                          {member.bio}
-                        </p>
                       </div>
 
                       <button

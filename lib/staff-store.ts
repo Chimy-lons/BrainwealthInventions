@@ -4,6 +4,7 @@ export interface StaffMember {
   phone: string;
   role: string;
   bio: string;
+  photo?: string;
   createdAt: string;
 }
 
@@ -78,14 +79,17 @@ export async function addStaffMember(input: {
   phone: string;
   role: string;
   bio: string;
+  photo?: string;
 }): Promise<StaffMember> {
   const current = await listStaff();
+  const cleanPhoto = input.photo?.trim();
   const member: StaffMember = {
     id: crypto.randomUUID(),
     name: input.name.trim(),
     phone: input.phone.trim(),
     role: input.role.trim(),
     bio: input.bio.trim(),
+    ...(cleanPhoto ? { photo: cleanPhoto } : {}),
     createdAt: new Date().toISOString(),
   };
   await saveStaffList([member, ...current]);

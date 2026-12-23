@@ -30,12 +30,14 @@ export async function POST(request: Request) {
       phone?: unknown;
       role?: unknown;
       bio?: unknown;
+      photo?: unknown;
     };
 
     const name = typeof body.name === "string" ? body.name.trim() : "";
     const phone = typeof body.phone === "string" ? body.phone.trim() : "";
     const role = typeof body.role === "string" ? body.role.trim() : "";
     const bio = typeof body.bio === "string" ? body.bio.trim() : "";
+    const photo = typeof body.photo === "string" ? body.photo.trim() : "";
 
     if (!name || !phone || !role || !bio) {
       return NextResponse.json(
@@ -44,7 +46,33 @@ export async function POST(request: Request) {
       );
     }
 
-    const member = await addStaffMember({ name, phone, role, bio });
+    if (photo) {
+      const isDataImage = photo.startsWith("data:image/");
+      const isHttpUrl =
+        photo.startsWith("https://") ||
+        photo.startsWith("http://") ||
+        photo.startsWith("/");
+      if (!isDataImage && !isHttpUrl) {
+        return NextResponse.json(
+          { error: "Photo must be an uploaded image or valid image URL." },
+          { status: 400 }
+        );
+      }
+      if (photo.length > 750_000) {
+        return NextResponse.json(
+          { error: "Photo is too large. Please choose a smaller image." },
+          { status: 400 }
+        );
+      }
+    }
+
+    const member = await addStaffMember({
+      name,
+      phone,
+      role,
+      bio,
+      photo: photo || undefined,
+    });
     return NextResponse.json({ member }, { status: 201 });
   } catch {
     return NextResponse.json(
