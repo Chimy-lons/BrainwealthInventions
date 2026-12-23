@@ -4,6 +4,7 @@ import {
   addStaffMember,
   listStaff,
   removeStaffMember,
+  updateStaffMember,
 } from "@/lib/staff-store";
 
 export async function GET() {
@@ -74,6 +75,76 @@ export async function POST(request: Request) {
   } catch {
     return NextResponse.json(
       { error: "Failed to add staff member." },
+      { status: 500 }
+    );
+  }
+}
+
+export async function PATCH(request: Request) {
+  const isAdmin = await isAdminAuthenticated();
+  if (!isAdmin) {
+    return NextResponse.json({ error: "Admin access required." }, { status: 401 });
+  }
+
+  try {
+    const body = (await request.json()) as {
+      id?: unknown;
+      name?: unknown;
+      phone?: unknown;
+      role?: unknown;
+      photo?: unknown;
+    };
+
+    const id = typeof body.id === "string" ? body.id.trim() : "";
+    const name = typeof body.name === "string" ? body.name.trim() : "";
+    const phone = typeof body.phone === "string" ? body.phone.trim() : "";
+    const role = typeof body.role === "string" ? body.role.trim() : "";
+    const photo = typeof body.photo === "string" ? body.photo.trim() : "";
+
+    if (!id || !name || !phone || !role) {
+      return NextResponse.json(
+        { error: "ID, name, phone number, and role are all required." },
+        { status: 400 }
+      );
+    }
+
+    if (photo) {
+      const isDataImage = photo.startsWith("data:image/");
+      const isHttpUrl =
+        photo.startsWith("https://") ||
+        photo.startsWith("http://") ||
+        photo.startsWith("/");
+      if (!isDataImage && !isHttpUrl) {
+        return NextResponse.json(
+          { error: "Photo must be an uploaded image or valid image URL." },
+          { status: 400 }
+        );
+      }
+      if (photo.length > 750_000) {
+        return NextResponse.json(
+          { error: "Photo is too large. Please choose a smaller image." },
+          { status: 400 }
+        );
+      }
+    }
+
+    const member = await updateStaffMember(id, {
+      name,
+      phone,
+      role,
+      photo: photo || undefined,
+    });
+    if (!member) {
+      return NextResponse.json(
+        { error: "Staff member not found." },
+        { status: 404 }
+      );
+    }
+
+    return NextResponse.json({ member });
+  } catch {
+    return NextResponse.json(
+      { error: "Failed to update staff member." },
       { status: 500 }
     );
   }

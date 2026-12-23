@@ -46,6 +46,7 @@ export default function AdminPage() {
   // Staff management state
   const [staff, setStaff] = useState<StaffMember[]>([]);
   const [loadingStaff, setLoadingStaff] = useState(false);
+  const [editingId, setEditingId] = useState<string | null>(null);
   const [name, setName] = useState("");
   const [phone, setPhone] = useState("");
   const [role, setRole] = useState("");
@@ -129,17 +130,41 @@ export default function AdminPage() {
     }
   }
 
-  async function handleAddStaff(e: FormEvent) {
+  function resetForm() {
+    setEditingId(null);
+    setName("");
+    setPhone("");
+    setRole("");
+    setPhoto("");
+  }
+
+  function startEdit(member: StaffMember) {
+    setActionMessage(null);
+    setActionError(null);
+    setEditingId(member.id);
+    setName(member.name);
+    setPhone(member.phone);
+    setRole(member.role);
+    setPhoto(member.photo ?? "");
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }
+
+  async function handleSubmitStaff(e: FormEvent) {
     e.preventDefault();
     setActionMessage(null);
     setActionError(null);
     setSubmitting(true);
 
     try {
+      const isEditing = Boolean(editingId);
       const res = await fetch("/api/staff", {
-        method: "POST",
+        method: isEditing ? "PATCH" : "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ name, phone, role, photo }),
+        body: JSON.stringify(
+          isEditing
+            ? { id: editingId, name, phone, role, photo }
+            : { name, phone, role, photo }
+        ),
       });
       const data = (await res.json()) as {
         member?: StaffMember;
@@ -147,18 +172,32 @@ export default function AdminPage() {
       };
 
       if (!res.ok || !data.member) {
-        setActionError(data.error || "Could not add staff member.");
+        setActionError(
+          data.error ||
+            (isEditing
+              ? "Could not update staff member."
+              : "Could not add staff member.")
+        );
         return;
       }
 
-      setStaff((prev) => [data.member!, ...prev]);
-      setName("");
-      setPhone("");
-      setRole("");
-      setPhoto("");
-      setActionMessage(`${data.member.name} has been added.`);
+      if (isEditing) {
+        setStaff((prev) =>
+          prev.map((item) => (item.id === data.member!.id ? data.member! : item))
+        );
+        setActionMessage(`${data.member.name} has been updated.`);
+      } else {
+        setStaff((prev) => [...prev, data.member!]);
+        setActionMessage(`${data.member.name} has been added as #${staff.length + 1}.`);
+      }
+
+      resetForm();
     } catch {
-      setActionError("Network error while adding staff member.");
+      setActionError(
+        editingId
+          ? "Network error while updating staff member."
+          : "Network error while adding staff member."
+      );
     } finally {
       setSubmitting(false);
     }
@@ -178,6 +217,9 @@ export default function AdminPage() {
         return;
       }
       setStaff((prev) => prev.filter((item) => item.id !== id));
+      if (editingId === id) {
+        resetForm();
+      }
       setActionMessage(`${memberName} has been removed.`);
     } catch {
       setActionError("Network error while removing staff member.");
@@ -275,10 +317,10 @@ export default function AdminPage() {
                   Admin Controls
                 </p>
                 <h1 className="mt-2 text-2xl font-bold tracking-tight text-white">
-                  Add Staff Member
+                  {editingId ? "Edit Staff Member" : "Add Staff Member"}
                 </h1>
 
-                <form onSubmit={handleAddStaff} className="mt-6 space-y-4">
+                <form onSubmit={handleSubmitStaff} className="mt-6 space-y-4">
                   <div>
                     <label
                       htmlFor="staff-name"
@@ -384,13 +426,30 @@ export default function AdminPage() {
                     </p>
                   )}
 
-                  <button
-                    type="submit"
-                    disabled={submitting}
-                    className="w-full bg-white px-5 py-2.5 text-sm font-semibold text-black transition-colors hover:bg-neutral-200 disabled:opacity-50"
-                  >
-                    {submitting ? "Adding..." : "Add Staff Member"}
-                  </button>
+                  <div className="flex gap-3">
+                    <button
+                      type="submit"
+                      disabled={submitting}
+                      className="flex-1 bg-white px-5 py-2.5 text-sm font-semibold text-black transition-colors hover:bg-neutral-200 disabled:opacity-50"
+                    >
+                      {submitting
+                        ? editingId
+                          ? "Saving..."
+                          : "Adding..."
+                        : editingId
+                          ? "Save Changes"
+                          : "Add Staff Member"}
+                    </button>
+                    {editingId && (
+                      <button
+                        type="button"
+                        onClick={resetForm}
+                        className="border border-white/30 px-4 py-2.5 text-sm font-medium text-white transition-colors hover:border-white"
+                      >
+                        Cancel
+                      </button>
+                    )}
+                  </div>
                 </form>
               </div>
             </section>
@@ -417,12 +476,15 @@ export default function AdminPage() {
                 </div>
               ) : (
                 <div className="space-y-4">
-                  {staff.map((member) => (
+                  {staff.map((member, index) => (
                     <div
                       key={member.id}
                       className="flex flex-col justify-between gap-4 border border-white/20 bg-neutral-950 p-6 sm:flex-row sm:items-start"
                     >
                       <div className="flex items-start gap-4">
+                        <span className="flex h-8 w-8 shrink-0 items-center justify-center border border-white/30 font-mono text-xs font-semibold text-white">
+                          {index + 1}
+                        </span>
                         {member.photo && (
                           /* eslint-disable-next-line @next/next/no-img-element */
                           <img
@@ -446,15 +508,24 @@ export default function AdminPage() {
                         </div>
                       </div>
 
-                      <button
-                        type="button"
-                        onClick={() =>
-                          handleRemoveStaff(member.id, member.name)
-                        }
-                        className="shrink-0 self-start border border-white/40 px-4 py-1.5 font-mono text-xs uppercase tracking-wider text-white transition-colors hover:border-white hover:bg-white hover:text-black"
-                      >
-                        Remove
-                      </button>
+                      <div className="flex shrink-0 gap-2 self-start">
+                        <button
+                          type="button"
+                          onClick={() => startEdit(member)}
+                          className="border border-white/40 px-4 py-1.5 font-mono text-xs uppercase tracking-wider text-white transition-colors hover:border-white hover:bg-white hover:text-black"
+                        >
+                          Edit
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            handleRemoveStaff(member.id, member.name)
+                          }
+                          className="border border-white/40 px-4 py-1.5 font-mono text-xs uppercase tracking-wider text-white transition-colors hover:border-white hover:bg-white hover:text-black"
+                        >
+                          Remove
+                        </button>
+                      </div>
                     </div>
                   ))}
                 </div>

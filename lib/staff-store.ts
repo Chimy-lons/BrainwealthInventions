@@ -89,8 +89,40 @@ export async function addStaffMember(input: {
     ...(cleanPhoto ? { photo: cleanPhoto } : {}),
     createdAt: new Date().toISOString(),
   };
-  await saveStaffList([member, ...current]);
+  await saveStaffList([...current, member]);
   return member;
+}
+
+export async function updateStaffMember(
+  id: string,
+  input: {
+    name: string;
+    phone: string;
+    role: string;
+    photo?: string;
+  }
+): Promise<StaffMember | null> {
+  const current = await listStaff();
+  const index = current.findIndex((item) => item.id === id);
+  if (index === -1) {
+    return null;
+  }
+
+  const existing = current[index];
+  const cleanPhoto = input.photo?.trim();
+  const updated: StaffMember = {
+    id: existing.id,
+    name: input.name.trim(),
+    phone: input.phone.trim(),
+    role: input.role.trim(),
+    ...(cleanPhoto ? { photo: cleanPhoto } : {}),
+    createdAt: existing.createdAt,
+  };
+
+  const next = [...current];
+  next[index] = updated;
+  await saveStaffList(next);
+  return updated;
 }
 
 export async function removeStaffMember(id: string): Promise<boolean> {

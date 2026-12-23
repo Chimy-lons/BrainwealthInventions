@@ -73,7 +73,7 @@ export default function StaffDirectory() {
 
   return (
     <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3">
-      {staff.map((member) => {
+      {staff.map((member, index) => {
         const initials = member.name
           .split(/\s+/)
           .filter(Boolean)
@@ -87,22 +87,27 @@ export default function StaffDirectory() {
             className="flex flex-col justify-between border border-black bg-white transition-colors hover:bg-neutral-50"
           >
             <div>
-              {member.photo ? (
-                <div className="aspect-[4/3] w-full overflow-hidden border-b border-black bg-neutral-100">
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img
-                    src={member.photo}
-                    alt={member.name}
-                    className="h-full w-full object-cover object-center"
-                  />
-                </div>
-              ) : (
-                <div className="flex aspect-[4/3] w-full items-center justify-center border-b border-black bg-black text-white">
-                  <span className="font-mono text-2xl font-bold tracking-widest">
-                    {initials || "BW"}
-                  </span>
-                </div>
-              )}
+              <div className="relative">
+                <span className="absolute left-3 top-3 z-10 border border-white/25 bg-black px-2 py-0.5 font-mono text-xs font-semibold text-white">
+                  {index + 1}
+                </span>
+                {member.photo ? (
+                  <div className="aspect-[4/3] w-full overflow-hidden border-b border-black bg-neutral-100">
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img
+                      src={member.photo}
+                      alt={member.name}
+                      className="h-full w-full object-cover object-center"
+                    />
+                  </div>
+                ) : (
+                  <div className="flex aspect-[4/3] w-full items-center justify-center border-b border-black bg-black text-white">
+                    <span className="font-mono text-2xl font-bold tracking-widest">
+                      {initials || "BW"}
+                    </span>
+                  </div>
+                )}
+              </div>
 
               <div className="p-6 pb-0">
                 <div className="flex flex-wrap items-start justify-between gap-2">
