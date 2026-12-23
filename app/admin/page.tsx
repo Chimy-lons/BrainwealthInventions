@@ -411,7 +411,7 @@ export default function AdminPage() {
                         <img
                           src={photo}
                           alt="Preview"
-                          className="h-14 w-14 border border-white/20 object-cover"
+                          className="max-h-20 w-auto border border-white/20 object-contain"
                         />
                         <button
                           type="button"
@@ -499,7 +499,7 @@ export default function AdminPage() {
                           <img
                             src={member.photo}
                             alt={member.name}
-                            className="h-16 w-16 shrink-0 border border-white/25 object-cover"
+                            className="h-20 w-auto max-w-24 shrink-0 border border-white/25 bg-black object-contain"
                           />
                         )}
                         <div className="space-y-2">

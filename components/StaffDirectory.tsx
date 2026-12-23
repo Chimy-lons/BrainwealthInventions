@@ -88,12 +88,12 @@ export default function StaffDirectory() {
           >
             <div>
               {member.photo ? (
-                <div className="aspect-[4/3] w-full overflow-hidden border-b border-black bg-neutral-100">
+                <div className="w-full border-b border-black bg-neutral-100">
                   {/* eslint-disable-next-line @next/next/no-img-element */}
                   <img
                     src={member.photo}
                     alt={member.name}
-                    className="h-full w-full object-cover object-center"
+                    className="block h-auto w-full"
                   />
                 </div>
               ) : (
