@@ -111,7 +111,7 @@ export default function Home() {
             rel="noopener noreferrer"
             className="border border-white/30 px-4 py-2 font-mono text-xs text-white transition-colors hover:border-white hover:bg-white hover:text-black"
           >
-            https://brainwealthltd.com
+            brainwealthltd.com
           </a>
         </div>
       </footer>
