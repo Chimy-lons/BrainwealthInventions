@@ -13,9 +13,9 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "Brainwealth Inventions — AI & Software Consulting",
+  title: "BrainwealthInventions — Staff & Tech Coaching",
   description:
-    "Applied AI systems, custom software engineering, and technical advisory.",
+    "Brainwealth Tech Coaching is driving an innovative transformation in online learning for industries, professionals, and young learners.",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
@@ -24,7 +24,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       lang="en"
       className={`${geistSans.variable} ${geistMono.variable} h-full scroll-smooth antialiased`}
     >
-      <body className="min-h-full flex flex-col bg-[#fafaf9] text-[#111111] font-sans selection:bg-[#111111] selection:text-[#fafaf9]">
+      <body className="min-h-full flex flex-col bg-black text-white font-sans selection:bg-white selection:text-black">
         {children}
       </body>
     </html>

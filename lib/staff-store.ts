@@ -1,0 +1,103 @@
+export interface StaffMember {
+  id: string;
+  name: string;
+  phone: string;
+  role: string;
+  bio: string;
+  createdAt: string;
+}
+
+const KV_KEY = "brainwealth:staff";
+
+const globalForStaff = globalThis as unknown as {
+  __bwStaffStore?: StaffMember[];
+};
+
+function getKvConfig(): { url: string; token: string } | null {
+  const url =
+    process.env.KV_REST_API_URL || process.env.UPSTASH_REDIS_REST_URL;
+  const token =
+    process.env.KV_REST_API_TOKEN || process.env.UPSTASH_REDIS_REST_TOKEN;
+  if (url && token) {
+    return { url: url.replace(/\/$/, ""), token };
+  }
+  return null;
+}
+
+function getMemoryStore(): StaffMember[] {
+  if (!globalForStaff.__bwStaffStore) {
+    globalForStaff.__bwStaffStore = [];
+  }
+  return globalForStaff.__bwStaffStore;
+}
+
+export async function listStaff(): Promise<StaffMember[]> {
+  const kv = getKvConfig();
+  if (!kv) {
+    return [...getMemoryStore()];
+  }
+
+  const res = await fetch(`${kv.url}/get/${encodeURIComponent(KV_KEY)}`, {
+    headers: { Authorization: `Bearer ${kv.token}` },
+    cache: "no-store",
+  });
+
+  if (!res.ok) {
+    throw new Error(`KV read failed with status ${res.status}`);
+  }
+
+  const data = (await res.json()) as { result: string | null };
+  if (!data.result) return [];
+  return JSON.parse(data.result) as StaffMember[];
+}
+
+async function saveStaffList(staff: StaffMember[]): Promise<void> {
+  const kv = getKvConfig();
+  if (!kv) {
+    globalForStaff.__bwStaffStore = staff;
+    return;
+  }
+
+  const res = await fetch(`${kv.url}/set/${encodeURIComponent(KV_KEY)}`, {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${kv.token}`,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify(JSON.stringify(staff)),
+    cache: "no-store",
+  });
+
+  if (!res.ok) {
+    throw new Error(`KV write failed with status ${res.status}`);
+  }
+}
+
+export async function addStaffMember(input: {
+  name: string;
+  phone: string;
+  role: string;
+  bio: string;
+}): Promise<StaffMember> {
+  const current = await listStaff();
+  const member: StaffMember = {
+    id: crypto.randomUUID(),
+    name: input.name.trim(),
+    phone: input.phone.trim(),
+    role: input.role.trim(),
+    bio: input.bio.trim(),
+    createdAt: new Date().toISOString(),
+  };
+  await saveStaffList([member, ...current]);
+  return member;
+}
+
+export async function removeStaffMember(id: string): Promise<boolean> {
+  const current = await listStaff();
+  const next = current.filter((item) => item.id !== id);
+  if (next.length === current.length) {
+    return false;
+  }
+  await saveStaffList(next);
+  return true;
+}

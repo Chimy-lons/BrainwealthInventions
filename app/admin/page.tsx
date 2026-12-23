@@ -1,0 +1,397 @@
+"use client";
+
+import Link from "next/link";
+import { useEffect, useState, type FormEvent } from "react";
+import type { StaffMember } from "@/lib/staff-store";
+
+export default function AdminPage() {
+  const [checkingAuth, setCheckingAuth] = useState(true);
+  const [authenticated, setAuthenticated] = useState(false);
+
+  // Login state
+  const [password, setPassword] = useState("");
+  const [loginError, setLoginError] = useState<string | null>(null);
+  const [loggingIn, setLoggingIn] = useState(false);
+
+  // Staff management state
+  const [staff, setStaff] = useState<StaffMember[]>([]);
+  const [loadingStaff, setLoadingStaff] = useState(false);
+  const [name, setName] = useState("");
+  const [phone, setPhone] = useState("");
+  const [role, setRole] = useState("");
+  const [bio, setBio] = useState("");
+  const [submitting, setSubmitting] = useState(false);
+  const [actionMessage, setActionMessage] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
+
+  async function loadStaff() {
+    setLoadingStaff(true);
+    try {
+      const res = await fetch("/api/staff", { cache: "no-store" });
+      if (res.ok) {
+        const data = (await res.json()) as { staff?: StaffMember[] };
+        setStaff(data.staff ?? []);
+      }
+    } finally {
+      setLoadingStaff(false);
+    }
+  }
+
+  useEffect(() => {
+    async function checkSession() {
+      try {
+        const res = await fetch("/api/auth/session", { cache: "no-store" });
+        const data = (await res.json()) as { authenticated?: boolean };
+        const isAuthed = Boolean(data.authenticated);
+        setAuthenticated(isAuthed);
+        if (isAuthed) {
+          await loadStaff();
+        }
+      } finally {
+        setCheckingAuth(false);
+      }
+    }
+    checkSession();
+  }, []);
+
+  async function handleLogin(e: FormEvent) {
+    e.preventDefault();
+    setLoginError(null);
+    setLoggingIn(true);
+    try {
+      const res = await fetch("/api/auth/login", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ password }),
+      });
+      if (!res.ok) {
+        const data = (await res.json()) as { error?: string };
+        setLoginError(data.error || "Invalid password.");
+        return;
+      }
+      setPassword("");
+      setAuthenticated(true);
+      await loadStaff();
+    } catch {
+      setLoginError("Network error while signing in.");
+    } finally {
+      setLoggingIn(false);
+    }
+  }
+
+  async function handleLogout() {
+    await fetch("/api/auth/logout", { method: "POST" });
+    setAuthenticated(false);
+    setStaff([]);
+    setActionMessage(null);
+    setActionError(null);
+  }
+
+  async function handleAddStaff(e: FormEvent) {
+    e.preventDefault();
+    setActionMessage(null);
+    setActionError(null);
+    setSubmitting(true);
+
+    try {
+      const res = await fetch("/api/staff", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name, phone, role, bio }),
+      });
+      const data = (await res.json()) as {
+        member?: StaffMember;
+        error?: string;
+      };
+
+      if (!res.ok || !data.member) {
+        setActionError(data.error || "Could not add staff member.");
+        return;
+      }
+
+      setStaff((prev) => [data.member!, ...prev]);
+      setName("");
+      setPhone("");
+      setRole("");
+      setBio("");
+      setActionMessage(`${data.member.name} has been added.`);
+    } catch {
+      setActionError("Network error while adding staff member.");
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  async function handleRemoveStaff(id: string, memberName: string) {
+    setActionMessage(null);
+    setActionError(null);
+
+    try {
+      const res = await fetch(`/api/staff?id=${encodeURIComponent(id)}`, {
+        method: "DELETE",
+      });
+      if (!res.ok) {
+        const data = (await res.json()) as { error?: string };
+        setActionError(data.error || "Could not remove staff member.");
+        return;
+      }
+      setStaff((prev) => prev.filter((item) => item.id !== id));
+      setActionMessage(`${memberName} has been removed.`);
+    } catch {
+      setActionError("Network error while removing staff member.");
+    }
+  }
+
+  return (
+    <div className="min-h-screen flex flex-col bg-black text-white">
+      {/* Header */}
+      <header className="border-b border-white/15 bg-black">
+        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-4 px-4 py-5 sm:px-6 lg:px-8">
+          <Link
+            href="/"
+            className="text-base font-bold tracking-tight text-white sm:text-lg"
+          >
+            BrainwealthInventions
+          </Link>
+          <div className="flex items-center gap-4">
+            <Link
+              href="/"
+              className="text-sm text-neutral-300 transition-colors hover:text-white"
+            >
+              &larr; Back to Site
+            </Link>
+            {authenticated && (
+              <button
+                type="button"
+                onClick={handleLogout}
+                className="border border-white/30 px-4 py-1.5 text-sm font-medium text-white transition-colors hover:border-white hover:bg-white hover:text-black"
+              >
+                Sign Out
+              </button>
+            )}
+          </div>
+        </div>
+      </header>
+
+      <main className="flex-1 mx-auto w-full max-w-6xl px-4 py-12 sm:px-6 lg:px-8">
+        {checkingAuth ? (
+          <p className="font-mono text-sm text-neutral-400">
+            Verifying admin session...
+          </p>
+        ) : !authenticated ? (
+          <div className="mx-auto max-w-md border border-white/20 bg-neutral-950 p-8">
+            <p className="font-mono text-xs uppercase tracking-[0.2em] text-neutral-400">
+              Restricted Access
+            </p>
+            <h1 className="mt-2 text-2xl font-bold tracking-tight text-white">
+              Admin Sign In
+            </h1>
+            <p className="mt-2 text-sm text-neutral-400">
+              Only authorized administrators can add or remove staff members.
+            </p>
+
+            <form onSubmit={handleLogin} className="mt-6 space-y-4">
+              <div>
+                <label
+                  htmlFor="admin-password"
+                  className="block font-mono text-xs uppercase tracking-wider text-neutral-300"
+                >
+                  Admin Password
+                </label>
+                <input
+                  id="admin-password"
+                  type="password"
+                  required
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  placeholder="Enter admin password"
+                  className="mt-2 w-full border border-white/25 bg-black px-3.5 py-2.5 text-sm text-white placeholder:text-neutral-600 focus:border-white focus:outline-none"
+                />
+              </div>
+
+              {loginError && (
+                <p className="border border-white/30 bg-white/10 px-3 py-2 text-xs text-white">
+                  {loginError}
+                </p>
+              )}
+
+              <button
+                type="submit"
+                disabled={loggingIn}
+                className="w-full bg-white px-5 py-2.5 text-sm font-semibold text-black transition-colors hover:bg-neutral-200 disabled:opacity-50"
+              >
+                {loggingIn ? "Signing in..." : "Sign In"}
+              </button>
+            </form>
+          </div>
+        ) : (
+          <div className="grid grid-cols-1 gap-10 lg:grid-cols-12">
+            {/* Add Staff Form */}
+            <section className="lg:col-span-5">
+              <div className="border border-white/20 bg-neutral-950 p-6 sm:p-8">
+                <p className="font-mono text-xs uppercase tracking-[0.2em] text-neutral-400">
+                  Admin Controls
+                </p>
+                <h1 className="mt-2 text-2xl font-bold tracking-tight text-white">
+                  Add Staff Member
+                </h1>
+
+                <form onSubmit={handleAddStaff} className="mt-6 space-y-4">
+                  <div>
+                    <label
+                      htmlFor="staff-name"
+                      className="block font-mono text-xs uppercase tracking-wider text-neutral-300"
+                    >
+                      Full Name
+                    </label>
+                    <input
+                      id="staff-name"
+                      type="text"
+                      required
+                      value={name}
+                      onChange={(e) => setName(e.target.value)}
+                      placeholder="e.g. Ada Lovelace"
+                      className="mt-1.5 w-full border border-white/25 bg-black px-3.5 py-2.5 text-sm text-white placeholder:text-neutral-600 focus:border-white focus:outline-none"
+                    />
+                  </div>
+
+                  <div>
+                    <label
+                      htmlFor="staff-phone"
+                      className="block font-mono text-xs uppercase tracking-wider text-neutral-300"
+                    >
+                      Phone Number
+                    </label>
+                    <input
+                      id="staff-phone"
+                      type="tel"
+                      required
+                      value={phone}
+                      onChange={(e) => setPhone(e.target.value)}
+                      placeholder="e.g. +234 800 000 0000"
+                      className="mt-1.5 w-full border border-white/25 bg-black px-3.5 py-2.5 text-sm text-white placeholder:text-neutral-600 focus:border-white focus:outline-none"
+                    />
+                  </div>
+
+                  <div>
+                    <label
+                      htmlFor="staff-role"
+                      className="block font-mono text-xs uppercase tracking-wider text-neutral-300"
+                    >
+                      Role
+                    </label>
+                    <input
+                      id="staff-role"
+                      type="text"
+                      required
+                      value={role}
+                      onChange={(e) => setRole(e.target.value)}
+                      placeholder="e.g. Lead AI Coach"
+                      className="mt-1.5 w-full border border-white/25 bg-black px-3.5 py-2.5 text-sm text-white placeholder:text-neutral-600 focus:border-white focus:outline-none"
+                    />
+                  </div>
+
+                  <div>
+                    <label
+                      htmlFor="staff-bio"
+                      className="block font-mono text-xs uppercase tracking-wider text-neutral-300"
+                    >
+                      Short Bio
+                    </label>
+                    <textarea
+                      id="staff-bio"
+                      required
+                      rows={4}
+                      value={bio}
+                      onChange={(e) => setBio(e.target.value)}
+                      placeholder="Brief background and coaching focus..."
+                      className="mt-1.5 w-full border border-white/25 bg-black px-3.5 py-2.5 text-sm text-white placeholder:text-neutral-600 focus:border-white focus:outline-none"
+                    />
+                  </div>
+
+                  {actionError && (
+                    <p className="border border-white/30 bg-white/10 px-3 py-2 text-xs text-white">
+                      {actionError}
+                    </p>
+                  )}
+                  {actionMessage && (
+                    <p className="border border-white bg-white px-3 py-2 text-xs font-medium text-black">
+                      {actionMessage}
+                    </p>
+                  )}
+
+                  <button
+                    type="submit"
+                    disabled={submitting}
+                    className="w-full bg-white px-5 py-2.5 text-sm font-semibold text-black transition-colors hover:bg-neutral-200 disabled:opacity-50"
+                  >
+                    {submitting ? "Adding..." : "Add Staff Member"}
+                  </button>
+                </form>
+              </div>
+            </section>
+
+            {/* Current Staff List */}
+            <section className="lg:col-span-7">
+              <div className="mb-6 flex items-baseline justify-between border-b border-white/15 pb-4">
+                <h2 className="text-xl font-bold tracking-tight text-white">
+                  Current Staff ({staff.length})
+                </h2>
+                <span className="font-mono text-xs text-neutral-400">
+                  Admin View
+                </span>
+              </div>
+
+              {loadingStaff ? (
+                <p className="font-mono text-sm text-neutral-400">
+                  Loading staff...
+                </p>
+              ) : staff.length === 0 ? (
+                <div className="border border-white/15 bg-neutral-950 p-8 text-center text-sm text-neutral-400">
+                  No staff members yet. Use the form to add your first team
+                  member.
+                </div>
+              ) : (
+                <div className="space-y-4">
+                  {staff.map((member) => (
+                    <div
+                      key={member.id}
+                      className="flex flex-col justify-between gap-4 border border-white/20 bg-neutral-950 p-6 sm:flex-row sm:items-start"
+                    >
+                      <div className="space-y-2">
+                        <div className="flex flex-wrap items-center gap-3">
+                          <h3 className="text-lg font-semibold text-white">
+                            {member.name}
+                          </h3>
+                          <span className="border border-white bg-white px-2 py-0.5 font-mono text-xs uppercase text-black">
+                            {member.role}
+                          </span>
+                        </div>
+                        <p className="font-mono text-xs text-neutral-400">
+                          {member.phone}
+                        </p>
+                        <p className="text-sm leading-relaxed text-neutral-300">
+                          {member.bio}
+                        </p>
+                      </div>
+
+                      <button
+                        type="button"
+                        onClick={() =>
+                          handleRemoveStaff(member.id, member.name)
+                        }
+                        className="shrink-0 self-start border border-white/40 px-4 py-1.5 font-mono text-xs uppercase tracking-wider text-white transition-colors hover:border-white hover:bg-white hover:text-black"
+                      >
+                        Remove
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </section>
+          </div>
+        )}
+      </main>
+    </div>
+  );
+}
