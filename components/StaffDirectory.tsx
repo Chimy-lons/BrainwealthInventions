@@ -113,9 +113,6 @@ export default function StaffDirectory() {
                     {member.role}
                   </span>
                 </div>
-                <p className="mt-4 text-sm leading-relaxed text-neutral-700">
-                  {member.bio}
-                </p>
               </div>
             </div>
 

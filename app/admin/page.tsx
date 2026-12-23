@@ -49,7 +49,6 @@ export default function AdminPage() {
   const [name, setName] = useState("");
   const [phone, setPhone] = useState("");
   const [role, setRole] = useState("");
-  const [bio, setBio] = useState("");
   const [photo, setPhoto] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [actionMessage, setActionMessage] = useState<string | null>(null);
@@ -140,7 +139,7 @@ export default function AdminPage() {
       const res = await fetch("/api/staff", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ name, phone, role, bio, photo }),
+        body: JSON.stringify({ name, phone, role, photo }),
       });
       const data = (await res.json()) as {
         member?: StaffMember;
@@ -156,7 +155,6 @@ export default function AdminPage() {
       setName("");
       setPhone("");
       setRole("");
-      setBio("");
       setPhoto("");
       setActionMessage(`${data.member.name} has been added.`);
     } catch {
@@ -337,24 +335,6 @@ export default function AdminPage() {
 
                   <div>
                     <label
-                      htmlFor="staff-bio"
-                      className="block font-mono text-xs uppercase tracking-wider text-neutral-300"
-                    >
-                      Short Bio
-                    </label>
-                    <textarea
-                      id="staff-bio"
-                      required
-                      rows={4}
-                      value={bio}
-                      onChange={(e) => setBio(e.target.value)}
-                      placeholder="Brief background and coaching focus..."
-                      className="mt-1.5 w-full border border-white/25 bg-black px-3.5 py-2.5 text-sm text-white placeholder:text-neutral-600 focus:border-white focus:outline-none"
-                    />
-                  </div>
-
-                  <div>
-                    <label
                       htmlFor="staff-photo-file"
                       className="block font-mono text-xs uppercase tracking-wider text-neutral-300"
                     >
@@ -462,9 +442,6 @@ export default function AdminPage() {
                           </div>
                           <p className="font-mono text-xs text-neutral-400">
                             {member.phone}
-                          </p>
-                          <p className="text-sm leading-relaxed text-neutral-300">
-                            {member.bio}
                           </p>
                         </div>
                       </div>

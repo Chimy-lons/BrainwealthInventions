@@ -29,19 +29,17 @@ export async function POST(request: Request) {
       name?: unknown;
       phone?: unknown;
       role?: unknown;
-      bio?: unknown;
       photo?: unknown;
     };
 
     const name = typeof body.name === "string" ? body.name.trim() : "";
     const phone = typeof body.phone === "string" ? body.phone.trim() : "";
     const role = typeof body.role === "string" ? body.role.trim() : "";
-    const bio = typeof body.bio === "string" ? body.bio.trim() : "";
     const photo = typeof body.photo === "string" ? body.photo.trim() : "";
 
-    if (!name || !phone || !role || !bio) {
+    if (!name || !phone || !role) {
       return NextResponse.json(
-        { error: "Name, phone number, role, and bio are all required." },
+        { error: "Name, phone number, and role are all required." },
         { status: 400 }
       );
     }
@@ -70,7 +68,6 @@ export async function POST(request: Request) {
       name,
       phone,
       role,
-      bio,
       photo: photo || undefined,
     });
     return NextResponse.json({ member }, { status: 201 });

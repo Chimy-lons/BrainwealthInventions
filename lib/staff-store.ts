@@ -3,7 +3,6 @@ export interface StaffMember {
   name: string;
   phone: string;
   role: string;
-  bio: string;
   photo?: string;
   createdAt: string;
 }
@@ -78,7 +77,6 @@ export async function addStaffMember(input: {
   name: string;
   phone: string;
   role: string;
-  bio: string;
   photo?: string;
 }): Promise<StaffMember> {
   const current = await listStaff();
@@ -88,7 +86,6 @@ export async function addStaffMember(input: {
     name: input.name.trim(),
     phone: input.phone.trim(),
     role: input.role.trim(),
-    bio: input.bio.trim(),
     ...(cleanPhoto ? { photo: cleanPhoto } : {}),
     createdAt: new Date().toISOString(),
   };
