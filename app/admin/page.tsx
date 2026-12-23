@@ -1,5 +1,6 @@
 "use client";
 
+import Image from "next/image";
 import Link from "next/link";
 import { useEffect, useState, type ChangeEvent, type FormEvent } from "react";
 import type { StaffMember } from "@/lib/staff-store";
@@ -9,7 +10,7 @@ async function resizeImageToDataUrl(file: File): Promise<string> {
     const reader = new FileReader();
     reader.onerror = () => reject(new Error("Failed to read file"));
     reader.onload = () => {
-      const img = new Image();
+      const img = new window.Image();
       img.onerror = () => reject(new Error("Invalid image file"));
       img.onload = () => {
         const maxSize = 480;
@@ -233,9 +234,17 @@ export default function AdminPage() {
         <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-4 px-4 py-5 sm:px-6 lg:px-8">
           <Link
             href="/"
-            className="text-base font-bold tracking-tight text-white sm:text-lg"
+            className="flex items-center gap-3 text-base font-bold tracking-tight text-white sm:text-lg"
           >
-            BrainwealthInventions
+            <Image
+              src="/logo.jpg"
+              alt="Brainwealth Inventions"
+              width={40}
+              height={40}
+              priority
+              className="h-10 w-10 rounded-full object-cover"
+            />
+            <span>BrainwealthInventions</span>
           </Link>
           <div className="flex items-center gap-4">
             <Link

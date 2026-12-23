@@ -1,3 +1,4 @@
+import Image from "next/image";
 import Link from "next/link";
 import StaffDirectory from "@/components/StaffDirectory";
 
@@ -9,9 +10,17 @@ export default function Home() {
         <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-4 px-4 py-5 sm:px-6 lg:px-8">
           <Link
             href="/"
-            className="text-base font-bold tracking-tight text-white sm:text-lg"
+            className="flex items-center gap-3 text-base font-bold tracking-tight text-white sm:text-lg"
           >
-            BrainwealthInventions
+            <Image
+              src="/logo.jpg"
+              alt="Brainwealth Inventions"
+              width={40}
+              height={40}
+              priority
+              className="h-10 w-10 rounded-full object-cover"
+            />
+            <span>BrainwealthInventions</span>
           </Link>
           <nav className="flex items-center gap-5 text-sm sm:gap-7">
             <a
@@ -99,11 +108,20 @@ export default function Home() {
       {/* Footer (Black) */}
       <footer className="border-t border-white/15 bg-black text-white">
         <div className="mx-auto flex max-w-6xl flex-col items-start justify-between gap-4 px-4 py-8 text-sm sm:flex-row sm:items-center sm:px-6 lg:px-8">
-          <div>
-            <p className="font-semibold text-white">BrainwealthInventions</p>
-            <p className="mt-1 text-xs text-neutral-400">
-              &copy; 2026 BrainwealthInventions. All rights reserved.
-            </p>
+          <div className="flex items-center gap-3">
+            <Image
+              src="/logo.jpg"
+              alt="Brainwealth Inventions"
+              width={36}
+              height={36}
+              className="h-9 w-9 rounded-full object-cover"
+            />
+            <div>
+              <p className="font-semibold text-white">BrainwealthInventions</p>
+              <p className="mt-0.5 text-xs text-neutral-400">
+                &copy; 2026 BrainwealthInventions. All rights reserved.
+              </p>
+            </div>
           </div>
           <a
             href="https://brainwealthltd.com"

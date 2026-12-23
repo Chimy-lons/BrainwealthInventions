@@ -16,6 +16,10 @@ export const metadata: Metadata = {
   title: "BrainwealthInventions — Staff & Tech Coaching",
   description:
     "Brainwealth Tech Coaching is driving an innovative transformation in online learning for industries, professionals, and young learners.",
+  icons: {
+    icon: "/logo.jpg",
+    apple: "/logo.jpg",
+  },
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
