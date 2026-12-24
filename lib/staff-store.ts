@@ -143,6 +143,32 @@ export async function updateStaffMember(
   return updated;
 }
 
+export async function reorderStaffMembers(
+  orderedIds: string[]
+): Promise<StaffMember[]> {
+  const current = await listStaff();
+  const byId = new Map(current.map((member) => [member.id, member]));
+  const reordered: StaffMember[] = [];
+  const seen = new Set<string>();
+
+  for (const id of orderedIds) {
+    const member = byId.get(id);
+    if (member && !seen.has(id)) {
+      reordered.push(member);
+      seen.add(id);
+    }
+  }
+
+  for (const member of current) {
+    if (!seen.has(member.id)) {
+      reordered.push(member);
+    }
+  }
+
+  await saveStaffList(reordered);
+  return reordered;
+}
+
 export async function removeStaffMember(id: string): Promise<boolean> {
   const current = await listStaff();
   const next = current.filter((item) => item.id !== id);

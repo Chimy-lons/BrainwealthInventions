@@ -4,6 +4,7 @@ import {
   addStaffMember,
   listStaff,
   removeStaffMember,
+  reorderStaffMembers,
   updateStaffMember,
 } from "@/lib/staff-store";
 
@@ -145,6 +146,34 @@ export async function PATCH(request: Request) {
   } catch {
     return NextResponse.json(
       { error: "Failed to update staff member." },
+      { status: 500 }
+    );
+  }
+}
+
+export async function PUT(request: Request) {
+  const isAdmin = await isAdminAuthenticated();
+  if (!isAdmin) {
+    return NextResponse.json({ error: "Admin access required." }, { status: 401 });
+  }
+
+  try {
+    const body = (await request.json()) as { orderedIds?: unknown };
+    if (
+      !Array.isArray(body.orderedIds) ||
+      !body.orderedIds.every((id) => typeof id === "string")
+    ) {
+      return NextResponse.json(
+        { error: "orderedIds must be an array of staff IDs." },
+        { status: 400 }
+      );
+    }
+
+    const staff = await reorderStaffMembers(body.orderedIds);
+    return NextResponse.json({ staff });
+  } catch {
+    return NextResponse.json(
+      { error: "Failed to reorder staff members." },
       { status: 500 }
     );
   }

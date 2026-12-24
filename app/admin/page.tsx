@@ -55,6 +55,7 @@ export default function AdminPage() {
   const [submitting, setSubmitting] = useState(false);
   const [actionMessage, setActionMessage] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
+  const [reordering, setReordering] = useState(false);
 
   async function loadStaff() {
     setLoadingStaff(true);
@@ -201,6 +202,50 @@ export default function AdminPage() {
       );
     } finally {
       setSubmitting(false);
+    }
+  }
+
+  async function handleMoveStaff(fromIndex: number, toIndex: number) {
+    if (
+      toIndex < 0 ||
+      toIndex >= staff.length ||
+      fromIndex === toIndex ||
+      reordering
+    ) {
+      return;
+    }
+
+    setActionMessage(null);
+    setActionError(null);
+    const previous = staff;
+    const next = [...staff];
+    const [moved] = next.splice(fromIndex, 1);
+    next.splice(toIndex, 0, moved);
+    setStaff(next);
+    setReordering(true);
+
+    try {
+      const res = await fetch("/api/staff", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ orderedIds: next.map((item) => item.id) }),
+      });
+      if (!res.ok) {
+        const data = (await res.json()) as { error?: string };
+        setStaff(previous);
+        setActionError(data.error || "Could not update display order.");
+        return;
+      }
+      const data = (await res.json()) as { staff?: StaffMember[] };
+      if (data.staff) {
+        setStaff(data.staff);
+      }
+      setActionMessage(`${moved.name} moved to position #${toIndex + 1}.`);
+    } catch {
+      setStaff(previous);
+      setActionError("Network error while updating display order.");
+    } finally {
+      setReordering(false);
     }
   }
 
@@ -517,7 +562,40 @@ export default function AdminPage() {
                         </div>
                       </div>
 
-                      <div className="flex shrink-0 gap-2 self-start">
+                      <div className="flex flex-wrap shrink-0 items-center gap-2 self-start">
+                        <select
+                          aria-label={`Position for ${member.name}`}
+                          value={index}
+                          disabled={reordering}
+                          onChange={(e) =>
+                            handleMoveStaff(index, Number(e.target.value))
+                          }
+                          className="border border-white/40 bg-black px-2 py-1.5 font-mono text-xs text-white focus:border-white focus:outline-none disabled:opacity-40"
+                        >
+                          {staff.map((_, pos) => (
+                            <option key={pos} value={pos}>
+                              #{pos + 1}
+                            </option>
+                          ))}
+                        </select>
+                        <button
+                          type="button"
+                          onClick={() => handleMoveStaff(index, index - 1)}
+                          disabled={index === 0 || reordering}
+                          title="Move up"
+                          className="border border-white/40 px-2.5 py-1.5 font-mono text-xs text-white transition-colors hover:border-white hover:bg-white hover:text-black disabled:opacity-30 disabled:hover:bg-transparent disabled:hover:text-white"
+                        >
+                          &uarr;
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleMoveStaff(index, index + 1)}
+                          disabled={index === staff.length - 1 || reordering}
+                          title="Move down"
+                          className="border border-white/40 px-2.5 py-1.5 font-mono text-xs text-white transition-colors hover:border-white hover:bg-white hover:text-black disabled:opacity-30 disabled:hover:bg-transparent disabled:hover:text-white"
+                        >
+                          &darr;
+                        </button>
                         <button
                           type="button"
                           onClick={() => startEdit(member)}
