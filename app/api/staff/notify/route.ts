@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import nodemailer from "nodemailer";
 import { isAdminAuthenticated } from "@/lib/auth";
 import { listStaff } from "@/lib/staff-store";
 
@@ -9,7 +10,13 @@ export async function POST(request: Request) {
   }
 
   try {
-    const body = (await request.json()) as { id?: unknown };
+    const body = (await request.json()) as {
+      id?: unknown;
+      email?: unknown;
+      status?: unknown;
+      activeDays?: unknown;
+      referenceNote?: unknown;
+    };
     const id = typeof body.id === "string" ? body.id.trim() : "";
     if (!id) {
       return NextResponse.json(
@@ -27,17 +34,32 @@ export async function POST(request: Request) {
       );
     }
 
-    if (!member.email) {
+    const targetEmail =
+      (typeof body.email === "string" ? body.email.trim() : "") ||
+      member.email?.trim() ||
+      "";
+
+    if (!targetEmail) {
       return NextResponse.json(
-        { error: `No email address is saved for ${member.name}.` },
+        { error: `Please enter an email address for ${member.name} first.` },
         { status: 400 }
       );
     }
 
-    const status = member.status ?? "Available";
-    const activeDays = member.activeDays ?? 5;
+    const status =
+      (typeof body.status === "string" ? body.status.trim() : "") ||
+      member.status ||
+      "Available";
+    const activeDays =
+      typeof body.activeDays === "number"
+        ? body.activeDays
+        : (member.activeDays ?? 5);
     const referenceNote =
-      member.referenceNote?.trim() || "No additional reference note attached.";
+      (typeof body.referenceNote === "string"
+        ? body.referenceNote.trim()
+        : "") ||
+      member.referenceNote?.trim() ||
+      "No additional reference note attached.";
 
     const subject = `BrainwealthInventions — Staff Status & Leave Notice (${status})`;
     const textBody = [
@@ -56,9 +78,37 @@ export async function POST(request: Request) {
       `BrainwealthInventions Administration`,
     ].join("\n");
 
-    const resendApiKey = process.env.RESEND_API_KEY;
+    const gmailUser = process.env.GMAIL_USER?.trim();
+    const gmailAppPassword = process.env.GMAIL_APP_PASSWORD?.trim();
+
+    if (gmailUser && gmailAppPassword) {
+      const transporter = nodemailer.createTransport({
+        service: "gmail",
+        auth: {
+          user: gmailUser,
+          pass: gmailAppPassword,
+        },
+      });
+
+      await transporter.sendMail({
+        from: `BrainwealthInventions <${gmailUser}>`,
+        to: targetEmail,
+        subject,
+        text: textBody,
+      });
+
+      return NextResponse.json({
+        mode: "sent",
+        to: targetEmail,
+        subject,
+        body: textBody,
+      });
+    }
+
+    const resendApiKey = process.env.RESEND_API_KEY?.trim();
     const resendFrom =
-      process.env.RESEND_FROM_EMAIL || "BrainwealthInventions <onboarding@resend.dev>";
+      process.env.RESEND_FROM_EMAIL?.trim() ||
+      "BrainwealthInventions <onboarding@resend.dev>";
 
     if (resendApiKey) {
       const emailRes = await fetch("https://api.resend.com/emails", {
@@ -69,7 +119,7 @@ export async function POST(request: Request) {
         },
         body: JSON.stringify({
           from: resendFrom,
-          to: [member.email],
+          to: [targetEmail],
           subject,
           text: textBody,
         }),
@@ -85,29 +135,33 @@ export async function POST(request: Request) {
 
       return NextResponse.json({
         mode: "sent",
-        to: member.email,
+        to: targetEmail,
         subject,
         body: textBody,
       });
     }
 
     const mailtoUrl = `mailto:${encodeURIComponent(
-      member.email
+      targetEmail
     )}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(
       textBody
     )}`;
 
+    const gmailComposeUrl = `https://mail.google.com/mail/?view=cm&fs=1&to=${encodeURIComponent(
+      targetEmail
+    )}&su=${encodeURIComponent(subject)}&body=${encodeURIComponent(textBody)}`;
+
     return NextResponse.json({
-      mode: "mailto",
-      to: member.email,
+      mode: "draft",
+      to: targetEmail,
       subject,
       body: textBody,
       mailtoUrl,
+      gmailComposeUrl,
     });
-  } catch {
-    return NextResponse.json(
-      { error: "Failed to prepare staff email." },
-      { status: 500 }
-    );
+  } catch (err) {
+    const message =
+      err instanceof Error ? err.message : "Failed to send staff email.";
+    return NextResponse.json({ error: message }, { status: 500 });
   }
 }

@@ -69,6 +69,14 @@ export default function AdminPage() {
   const [sheetDirty, setSheetDirty] = useState(false);
   const [savingSheet, setSavingSheet] = useState(false);
   const [sendingEmailId, setSendingEmailId] = useState<string | null>(null);
+  const [emailDraft, setEmailDraft] = useState<{
+    to: string;
+    subject: string;
+    body: string;
+    gmailComposeUrl: string;
+    mailtoUrl: string;
+  } | null>(null);
+  const [copiedEmail, setCopiedEmail] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [actionMessage, setActionMessage] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
@@ -337,25 +345,40 @@ export default function AdminPage() {
       const res = await fetch("/api/staff/notify", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ id: member.id }),
+        body: JSON.stringify({
+          id: member.id,
+          email: member.email ?? "",
+          status: member.status ?? "Available",
+          activeDays: member.activeDays ?? 5,
+          referenceNote: member.referenceNote ?? "",
+        }),
       });
       const data = (await res.json()) as {
-        mode?: "sent" | "mailto";
+        mode?: "sent" | "draft";
         to?: string;
+        subject?: string;
+        body?: string;
         mailtoUrl?: string;
+        gmailComposeUrl?: string;
         error?: string;
       };
 
       if (!res.ok) {
-        setActionError(data.error || "Could not generate staff email.");
+        setActionError(data.error || "Could not send staff email.");
         return;
       }
 
       if (data.mode === "sent") {
-        setActionMessage(`Email sent to ${data.to}.`);
-      } else if (data.mailtoUrl) {
-        window.location.href = data.mailtoUrl;
-        setActionMessage(`Email draft generated for ${data.to}.`);
+        setActionMessage(`Email sent directly to ${data.to}.`);
+      } else if (data.to && data.subject && data.body) {
+        setCopiedEmail(false);
+        setEmailDraft({
+          to: data.to,
+          subject: data.subject,
+          body: data.body,
+          gmailComposeUrl: data.gmailComposeUrl ?? "",
+          mailtoUrl: data.mailtoUrl ?? "",
+        });
       }
     } catch {
       setActionError("Network error while preparing email.");
@@ -1131,6 +1154,78 @@ export default function AdminPage() {
           </div>
         )}
       </main>
+
+      {emailDraft && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4">
+          <div className="w-full max-w-lg border border-white/30 bg-neutral-950 p-6 text-white">
+            <div className="flex items-start justify-between gap-4 border-b border-white/15 pb-4">
+              <div>
+                <p className="font-mono text-[11px] uppercase tracking-[0.2em] text-neutral-400">
+                  Staff Email Notice
+                </p>
+                <h3 className="mt-1 text-lg font-bold">
+                  Send to {emailDraft.to}
+                </h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setEmailDraft(null)}
+                className="border border-white/30 px-2.5 py-1 font-mono text-xs text-white hover:border-white hover:bg-white hover:text-black"
+              >
+                Close
+              </button>
+            </div>
+
+            <div className="mt-4 space-y-3 text-xs">
+              <div>
+                <span className="font-mono uppercase tracking-wider text-neutral-400">
+                  Subject
+                </span>
+                <p className="mt-1 border border-white/15 bg-black p-2.5 text-white">
+                  {emailDraft.subject}
+                </p>
+              </div>
+              <div>
+                <span className="font-mono uppercase tracking-wider text-neutral-400">
+                  Message
+                </span>
+                <pre className="mt-1 whitespace-pre-wrap border border-white/15 bg-black p-3 font-sans text-xs leading-relaxed text-neutral-200">
+                  {emailDraft.body}
+                </pre>
+              </div>
+            </div>
+
+            <div className="mt-5 flex flex-wrap gap-2">
+              <a
+                href={emailDraft.gmailComposeUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="bg-white px-4 py-2 font-mono text-xs font-semibold uppercase tracking-wider text-black hover:bg-neutral-200"
+              >
+                Open in Gmail
+              </a>
+              <a
+                href={emailDraft.mailtoUrl}
+                className="border border-white/40 px-4 py-2 font-mono text-xs font-semibold uppercase tracking-wider text-white hover:border-white hover:bg-white hover:text-black"
+              >
+                Open Mail App
+              </a>
+              <button
+                type="button"
+                onClick={async () => {
+                  await navigator.clipboard.writeText(
+                    `To: ${emailDraft.to}\nSubject: ${emailDraft.subject}\n\n${emailDraft.body}`
+                  );
+                  setCopiedEmail(true);
+                }}
+                className="border border-white/40 px-4 py-2 font-mono text-xs uppercase tracking-wider text-white hover:border-white"
+              >
+                {copiedEmail ? "Copied!" : "Copy Message"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
