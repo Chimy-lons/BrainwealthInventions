@@ -3,7 +3,16 @@
 import Image from "next/image";
 import Link from "next/link";
 import { useEffect, useState, type ChangeEvent, type FormEvent } from "react";
-import type { StaffMember } from "@/lib/staff-store";
+import {
+  STAFF_STATUSES,
+  type StaffMember,
+  type StaffStatus,
+} from "@/lib/staff-store";
+
+function escapeCsvCell(value: string): string {
+  const escaped = value.replace(/"/g, '""');
+  return `"${escaped}"`;
+}
 
 async function resizeImageToDataUrl(file: File): Promise<string> {
   return new Promise((resolve, reject) => {
@@ -49,9 +58,17 @@ export default function AdminPage() {
   const [loadingStaff, setLoadingStaff] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [name, setName] = useState("");
+  const [email, setEmail] = useState("");
   const [phone, setPhone] = useState("");
   const [role, setRole] = useState("");
+  const [status, setStatus] = useState<StaffStatus>("Available");
+  const [activeDays, setActiveDays] = useState<number>(5);
+  const [referenceNote, setReferenceNote] = useState("");
   const [photo, setPhoto] = useState("");
+  const [statusFilter, setStatusFilter] = useState<"All" | StaffStatus>("All");
+  const [sheetDirty, setSheetDirty] = useState(false);
+  const [savingSheet, setSavingSheet] = useState(false);
+  const [sendingEmailId, setSendingEmailId] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [actionMessage, setActionMessage] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
@@ -135,8 +152,12 @@ export default function AdminPage() {
   function resetForm() {
     setEditingId(null);
     setName("");
+    setEmail("");
     setPhone("");
     setRole("");
+    setStatus("Available");
+    setActiveDays(5);
+    setReferenceNote("");
     setPhoto("");
   }
 
@@ -145,8 +166,12 @@ export default function AdminPage() {
     setActionError(null);
     setEditingId(member.id);
     setName(member.name);
+    setEmail(member.email ?? "");
     setPhone(member.phone);
     setRole(member.role);
+    setStatus(member.status ?? "Available");
+    setActiveDays(member.activeDays ?? 5);
+    setReferenceNote(member.referenceNote ?? "");
     setPhoto(member.photo ?? "");
     window.scrollTo({ top: 0, behavior: "smooth" });
   }
@@ -164,8 +189,27 @@ export default function AdminPage() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(
           isEditing
-            ? { id: editingId, name, phone, role, photo }
-            : { name, phone, role, photo }
+            ? {
+                id: editingId,
+                name,
+                email,
+                phone,
+                role,
+                status,
+                activeDays,
+                referenceNote,
+                photo,
+              }
+            : {
+                name,
+                email,
+                phone,
+                role,
+                status,
+                activeDays,
+                referenceNote,
+                photo,
+              }
         ),
       });
       const data = (await res.json()) as {
@@ -203,6 +247,172 @@ export default function AdminPage() {
     } finally {
       setSubmitting(false);
     }
+  }
+
+  async function handleStatusChange(member: StaffMember, nextStatus: StaffStatus) {
+    setActionMessage(null);
+    setActionError(null);
+
+    try {
+      const res = await fetch("/api/staff", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id: member.id, status: nextStatus }),
+      });
+      const data = (await res.json()) as {
+        member?: StaffMember;
+        error?: string;
+      };
+
+      if (!res.ok || !data.member) {
+        setActionError(data.error || "Could not update staff status.");
+        return;
+      }
+
+      setStaff((prev) =>
+        prev.map((item) => (item.id === data.member!.id ? data.member! : item))
+      );
+      setActionMessage(`${member.name} status set to ${nextStatus}.`);
+    } catch {
+      setActionError("Network error while updating staff status.");
+    }
+  }
+
+  function updateSheetRow(
+    id: string,
+    patch: Partial<
+      Pick<StaffMember, "email" | "phone" | "status" | "activeDays" | "referenceNote">
+    >
+  ) {
+    setStaff((prev) =>
+      prev.map((item) => (item.id === id ? { ...item, ...patch } : item))
+    );
+    setSheetDirty(true);
+  }
+
+  async function handleSaveSheet() {
+    setActionMessage(null);
+    setActionError(null);
+    setSavingSheet(true);
+
+    try {
+      const res = await fetch("/api/staff", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          sheetRows: staff.map((member) => ({
+            id: member.id,
+            email: member.email ?? "",
+            phone: member.phone,
+            status: member.status ?? "Available",
+            activeDays: member.activeDays ?? 5,
+            referenceNote: member.referenceNote ?? "",
+          })),
+        }),
+      });
+      const data = (await res.json()) as {
+        staff?: StaffMember[];
+        error?: string;
+      };
+      if (!res.ok || !data.staff) {
+        setActionError(data.error || "Could not save spreadsheet changes.");
+        return;
+      }
+      setStaff(data.staff);
+      setSheetDirty(false);
+      setActionMessage("Spreadsheet changes saved to database.");
+    } catch {
+      setActionError("Network error while saving spreadsheet.");
+    } finally {
+      setSavingSheet(false);
+    }
+  }
+
+  async function handleSendStaffEmail(member: StaffMember) {
+    setActionMessage(null);
+    setActionError(null);
+    setSendingEmailId(member.id);
+
+    try {
+      const res = await fetch("/api/staff/notify", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id: member.id }),
+      });
+      const data = (await res.json()) as {
+        mode?: "sent" | "mailto";
+        to?: string;
+        mailtoUrl?: string;
+        error?: string;
+      };
+
+      if (!res.ok) {
+        setActionError(data.error || "Could not generate staff email.");
+        return;
+      }
+
+      if (data.mode === "sent") {
+        setActionMessage(`Email sent to ${data.to}.`);
+      } else if (data.mailtoUrl) {
+        window.location.href = data.mailtoUrl;
+        setActionMessage(`Email draft generated for ${data.to}.`);
+      }
+    } catch {
+      setActionError("Network error while preparing email.");
+    } finally {
+      setSendingEmailId(null);
+    }
+  }
+
+  function handleExportSpreadsheet() {
+    const rowsToExport =
+      statusFilter === "All"
+        ? staff
+        : staff.filter((m) => (m.status ?? "Available") === statusFilter);
+
+    const header = [
+      "No.",
+      "Name",
+      "Role",
+      "Email",
+      "Phone Number",
+      "Status",
+      "Active Days (Mon-Fri)",
+      "Reference Letter / Note",
+    ];
+    const lines = [
+      header.map(escapeCsvCell).join(","),
+      ...rowsToExport.map((member) => {
+        const position = staff.findIndex((m) => m.id === member.id) + 1;
+        return [
+          String(position),
+          member.name,
+          member.role,
+          member.email ?? "",
+          member.phone,
+          member.status ?? "Available",
+          String(member.activeDays ?? 5),
+          member.referenceNote ?? "",
+        ]
+          .map(escapeCsvCell)
+          .join(",");
+      }),
+    ];
+
+    const csvContent = "\uFEFF" + lines.join("\r\n");
+    const blob = new Blob([csvContent], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    const suffix =
+      statusFilter === "All"
+        ? "all"
+        : statusFilter.toLowerCase().replace(/\s+/g, "-");
+    link.href = url;
+    link.download = `brainwealth-staff-${suffix}.csv`;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
   }
 
   async function handleMoveStaff(fromIndex: number, toIndex: number) {
@@ -395,6 +605,23 @@ export default function AdminPage() {
 
                   <div>
                     <label
+                      htmlFor="staff-email"
+                      className="block font-mono text-xs uppercase tracking-wider text-neutral-300"
+                    >
+                      Staff Email (Optional)
+                    </label>
+                    <input
+                      id="staff-email"
+                      type="email"
+                      value={email}
+                      onChange={(e) => setEmail(e.target.value)}
+                      placeholder="e.g. staff@brainwealthltd.com"
+                      className="mt-1.5 w-full border border-white/25 bg-black px-3.5 py-2.5 text-sm text-white placeholder:text-neutral-600 focus:border-white focus:outline-none"
+                    />
+                  </div>
+
+                  <div>
+                    <label
                       htmlFor="staff-phone"
                       className="block font-mono text-xs uppercase tracking-wider text-neutral-300"
                     >
@@ -425,6 +652,67 @@ export default function AdminPage() {
                       value={role}
                       onChange={(e) => setRole(e.target.value)}
                       placeholder="e.g. Lead AI Coach"
+                      className="mt-1.5 w-full border border-white/25 bg-black px-3.5 py-2.5 text-sm text-white placeholder:text-neutral-600 focus:border-white focus:outline-none"
+                    />
+                  </div>
+
+                  <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                    <div>
+                      <label
+                        htmlFor="staff-status"
+                        className="block font-mono text-xs uppercase tracking-wider text-neutral-300"
+                      >
+                        Availability Status
+                      </label>
+                      <select
+                        id="staff-status"
+                        value={status}
+                        onChange={(e) => setStatus(e.target.value as StaffStatus)}
+                        className="mt-1.5 w-full border border-white/25 bg-black px-3.5 py-2.5 text-sm text-white focus:border-white focus:outline-none"
+                      >
+                        {STAFF_STATUSES.map((option) => (
+                          <option key={option} value={option}>
+                            {option}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+
+                    <div>
+                      <label
+                        htmlFor="staff-active-days"
+                        className="block font-mono text-xs uppercase tracking-wider text-neutral-300"
+                      >
+                        Active Days (Mon&ndash;Fri)
+                      </label>
+                      <select
+                        id="staff-active-days"
+                        value={activeDays}
+                        onChange={(e) => setActiveDays(Number(e.target.value))}
+                        className="mt-1.5 w-full border border-white/25 bg-black px-3.5 py-2.5 text-sm text-white focus:border-white focus:outline-none"
+                      >
+                        {[5, 4, 3, 2, 1, 0].map((d) => (
+                          <option key={d} value={d}>
+                            {d} {d === 1 ? "day" : "days"}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  </div>
+
+                  <div>
+                    <label
+                      htmlFor="staff-ref-note"
+                      className="block font-mono text-xs uppercase tracking-wider text-neutral-300"
+                    >
+                      Reference Letter / Leave Note (Optional)
+                    </label>
+                    <input
+                      id="staff-ref-note"
+                      type="text"
+                      value={referenceNote}
+                      onChange={(e) => setReferenceNote(e.target.value)}
+                      placeholder="e.g. REF-2026-014 (Approved sick leave)"
                       className="mt-1.5 w-full border border-white/25 bg-black px-3.5 py-2.5 text-sm text-white placeholder:text-neutral-600 focus:border-white focus:outline-none"
                     />
                   </div>
@@ -510,13 +798,35 @@ export default function AdminPage() {
 
             {/* Current Staff List */}
             <section className="lg:col-span-7">
-              <div className="mb-6 flex items-baseline justify-between border-b border-white/15 pb-4">
+              <div className="mb-6 flex flex-col justify-between gap-4 border-b border-white/15 pb-4 sm:flex-row sm:items-center">
                 <h2 className="text-xl font-bold tracking-tight text-white">
                   Current Staff ({staff.length})
                 </h2>
-                <span className="font-mono text-xs text-neutral-400">
-                  Admin View
-                </span>
+                <div className="flex flex-wrap items-center gap-2">
+                  <select
+                    aria-label="Filter staff by status"
+                    value={statusFilter}
+                    onChange={(e) =>
+                      setStatusFilter(e.target.value as "All" | StaffStatus)
+                    }
+                    className="border border-white/30 bg-black px-3 py-1.5 font-mono text-xs text-white focus:border-white focus:outline-none"
+                  >
+                    <option value="All">All Statuses</option>
+                    {STAFF_STATUSES.map((option) => (
+                      <option key={option} value={option}>
+                        {option}
+                      </option>
+                    ))}
+                  </select>
+                  <button
+                    type="button"
+                    onClick={handleExportSpreadsheet}
+                    disabled={staff.length === 0}
+                    className="border border-white bg-white px-4 py-1.5 font-mono text-xs font-semibold uppercase tracking-wider text-black transition-colors hover:bg-neutral-200 disabled:opacity-40"
+                  >
+                    Download Excel
+                  </button>
+                </div>
               </div>
 
               {loadingStaff ? (
@@ -559,6 +869,25 @@ export default function AdminPage() {
                           <p className="font-mono text-xs text-neutral-400">
                             {member.phone}
                           </p>
+                          <div className="pt-1">
+                            <select
+                              aria-label={`Availability status for ${member.name}`}
+                              value={member.status ?? "Available"}
+                              onChange={(e) =>
+                                handleStatusChange(
+                                  member,
+                                  e.target.value as StaffStatus
+                                )
+                              }
+                              className="border border-white/30 bg-black px-2.5 py-1 font-mono text-xs text-white focus:border-white focus:outline-none"
+                            >
+                              {STAFF_STATUSES.map((option) => (
+                                <option key={option} value={option}>
+                                  {option}
+                                </option>
+                              ))}
+                            </select>
+                          </div>
                         </div>
                       </div>
 
@@ -618,6 +947,187 @@ export default function AdminPage() {
                 </div>
               )}
             </section>
+
+            {/* Editable Staff Attendance & Leave Spreadsheet */}
+            {staff.length > 0 && (
+              <section className="lg:col-span-12 border border-white/20 bg-neutral-950 p-6 sm:p-8">
+                <div className="mb-6 flex flex-col justify-between gap-4 border-b border-white/15 pb-4 sm:flex-row sm:items-center">
+                  <div>
+                    <p className="font-mono text-xs uppercase tracking-[0.2em] text-neutral-400">
+                      Editable Before Export
+                    </p>
+                    <h2 className="mt-1 text-xl font-bold tracking-tight text-white">
+                      Staff Attendance &amp; Leave Spreadsheet (Mon&ndash;Fri)
+                    </h2>
+                    <p className="mt-1 text-xs text-neutral-400">
+                      Phone numbers and emails stay matched with the staff
+                      database. Edit active days, status, or reference letters
+                      below, save to database, send email notices, or export to
+                      Excel.
+                    </p>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={handleSaveSheet}
+                      disabled={!sheetDirty || savingSheet}
+                      className="border border-white/40 px-4 py-2 font-mono text-xs font-semibold uppercase tracking-wider text-white transition-colors hover:border-white hover:bg-white hover:text-black disabled:opacity-40"
+                    >
+                      {savingSheet
+                        ? "Saving..."
+                        : sheetDirty
+                          ? "Save Sheet Changes"
+                          : "Saved"}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleExportSpreadsheet}
+                      className="border border-white bg-white px-4 py-2 font-mono text-xs font-semibold uppercase tracking-wider text-black transition-colors hover:bg-neutral-200"
+                    >
+                      Download Excel
+                    </button>
+                  </div>
+                </div>
+
+                <div className="overflow-x-auto">
+                  <table className="w-full min-w-[940px] border-collapse text-left text-xs">
+                    <thead>
+                      <tr className="border-b border-white/20 font-mono uppercase tracking-wider text-neutral-400">
+                        <th className="py-3 pr-3">#</th>
+                        <th className="py-3 pr-3">Name</th>
+                        <th className="py-3 pr-3">Role</th>
+                        <th className="py-3 pr-3">Email</th>
+                        <th className="py-3 pr-3">Phone Number</th>
+                        <th className="py-3 pr-3">Status</th>
+                        <th className="py-3 pr-3">Mon&ndash;Fri Days</th>
+                        <th className="py-3 pr-3">Reference Letter / Note</th>
+                        <th className="py-3">Notify</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-white/10">
+                      {(statusFilter === "All"
+                        ? staff
+                        : staff.filter(
+                            (m) => (m.status ?? "Available") === statusFilter
+                          )
+                      ).map((member) => {
+                        const position =
+                          staff.findIndex((m) => m.id === member.id) + 1;
+                        return (
+                          <tr key={member.id} className="align-middle">
+                            <td className="py-3 pr-3 font-mono text-neutral-400">
+                              {position}
+                            </td>
+                            <td className="py-3 pr-3 font-semibold text-white">
+                              {member.name}
+                            </td>
+                            <td className="py-3 pr-3 text-neutral-300">
+                              {member.role}
+                            </td>
+                            <td className="py-3 pr-3">
+                              <input
+                                type="email"
+                                aria-label={`Email for ${member.name}`}
+                                value={member.email ?? ""}
+                                onChange={(e) =>
+                                  updateSheetRow(member.id, {
+                                    email: e.target.value,
+                                  })
+                                }
+                                placeholder="staff@email.com"
+                                className="w-44 border border-white/20 bg-black px-2 py-1.5 font-mono text-xs text-white placeholder:text-neutral-600 focus:border-white focus:outline-none"
+                              />
+                            </td>
+                            <td className="py-3 pr-3">
+                              <input
+                                type="tel"
+                                aria-label={`Phone for ${member.name}`}
+                                value={member.phone}
+                                onChange={(e) =>
+                                  updateSheetRow(member.id, {
+                                    phone: e.target.value,
+                                  })
+                                }
+                                className="w-36 border border-white/20 bg-black px-2 py-1.5 font-mono text-xs text-white focus:border-white focus:outline-none"
+                              />
+                            </td>
+                            <td className="py-3 pr-3">
+                              <select
+                                aria-label={`Sheet status for ${member.name}`}
+                                value={member.status ?? "Available"}
+                                onChange={(e) =>
+                                  updateSheetRow(member.id, {
+                                    status: e.target.value as StaffStatus,
+                                  })
+                                }
+                                className="border border-white/20 bg-black px-2 py-1.5 font-mono text-xs text-white focus:border-white focus:outline-none"
+                              >
+                                {STAFF_STATUSES.map((option) => (
+                                  <option key={option} value={option}>
+                                    {option}
+                                  </option>
+                                ))}
+                              </select>
+                            </td>
+                            <td className="py-3 pr-3">
+                              <select
+                                aria-label={`Active days for ${member.name}`}
+                                value={member.activeDays ?? 5}
+                                onChange={(e) =>
+                                  updateSheetRow(member.id, {
+                                    activeDays: Number(e.target.value),
+                                  })
+                                }
+                                className="border border-white/20 bg-black px-2 py-1.5 font-mono text-xs text-white focus:border-white focus:outline-none"
+                              >
+                                {[5, 4, 3, 2, 1, 0].map((d) => (
+                                  <option key={d} value={d}>
+                                    {d} / 5
+                                  </option>
+                                ))}
+                              </select>
+                            </td>
+                            <td className="py-3 pr-3">
+                              <input
+                                type="text"
+                                aria-label={`Reference note for ${member.name}`}
+                                value={member.referenceNote ?? ""}
+                                onChange={(e) =>
+                                  updateSheetRow(member.id, {
+                                    referenceNote: e.target.value,
+                                  })
+                                }
+                                placeholder="Letter ref / leave or sick note..."
+                                className="w-full min-w-[190px] border border-white/20 bg-black px-2.5 py-1.5 text-xs text-white placeholder:text-neutral-600 focus:border-white focus:outline-none"
+                              />
+                            </td>
+                            <td className="py-3">
+                              <button
+                                type="button"
+                                onClick={() => handleSendStaffEmail(member)}
+                                disabled={
+                                  !member.email || sendingEmailId === member.id
+                                }
+                                title={
+                                  member.email
+                                    ? `Send notice to ${member.email}`
+                                    : "Add staff email first"
+                                }
+                                className="border border-white/40 px-3 py-1.5 font-mono text-[11px] uppercase tracking-wider text-white transition-colors hover:border-white hover:bg-white hover:text-black disabled:opacity-30"
+                              >
+                                {sendingEmailId === member.id
+                                  ? "Sending..."
+                                  : "Send Email"}
+                              </button>
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              </section>
+            )}
           </div>
         )}
       </main>

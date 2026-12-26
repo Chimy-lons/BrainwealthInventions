@@ -113,19 +113,34 @@ export default function StaffDirectory() {
                     {member.role}
                   </span>
                 </div>
+                {member.referenceNote && (
+                  <div className="mt-4 border-l-2 border-black bg-neutral-50 px-3 py-2">
+                    <span className="block font-mono text-[10px] uppercase tracking-wider text-neutral-500">
+                      Leave / Notice Message
+                    </span>
+                    <p className="mt-1 text-xs leading-relaxed text-black">
+                      {member.referenceNote}
+                    </p>
+                  </div>
+                )}
               </div>
             </div>
 
-            <div className="m-6 mt-6 border-t border-black/15 pt-4">
-              <span className="block font-mono text-[11px] uppercase tracking-wider text-neutral-500">
-                Phone
+            <div className="m-6 mt-6 flex items-end justify-between gap-4 border-t border-black/15 pt-4">
+              <div>
+                <span className="block font-mono text-[11px] uppercase tracking-wider text-neutral-500">
+                  Phone
+                </span>
+                <a
+                  href={`tel:${member.phone.replace(/\s+/g, "")}`}
+                  className="mt-1 inline-block font-mono text-sm font-medium text-black underline-offset-4 hover:underline"
+                >
+                  {member.phone}
+                </a>
+              </div>
+              <span className="border border-black/30 px-2.5 py-0.5 font-mono text-[11px] uppercase tracking-wider text-black">
+                {member.status ?? "Available"}
               </span>
-              <a
-                href={`tel:${member.phone.replace(/\s+/g, "")}`}
-                className="mt-1 inline-block font-mono text-sm font-medium text-black underline-offset-4 hover:underline"
-              >
-                {member.phone}
-              </a>
             </div>
           </article>
         );
